@@ -11,57 +11,132 @@ use App\Http\Controllers\Api\ExternalAgendaController;
 use App\Http\Controllers\Api\SavingsAccountController;
 use App\Http\Controllers\Api\SavingsTransactionController;
 
-// Registrasi dan Login
+/*
+|--------------------------------------------------------------------------
+| AUTHENTICATION
+|--------------------------------------------------------------------------
+*/
+
+// Register
 Route::post('/register', [AuthController::class, 'register']);
+
+// Login
 Route::post('/login', [AuthController::class, 'login']);
 
-// Route yang membutuhkan autentikasi
+
+/*
+|--------------------------------------------------------------------------
+| PROTECTED API ROUTES
+|--------------------------------------------------------------------------
+*/
+
 Route::middleware('auth:sanctum')->group(function () {
 
-    // =====================================
-    // MANAJEMEN JADWAL
-    // =====================================
-
-    // Manajemen Jadwal Kuliah
-    Route::apiResource('course-schedules', CourseScheduleController::class);
-
-    // Manajemen Tugas
-    Route::apiResource('tasks', TaskController::class);
-
-    // Manajemen Agenda Kampus
-    Route::apiResource('campus-agendas', CampusAgendaController::class);
-
-    // Manajemen Agenda External
-    Route::apiResource('external-agendas', ExternalAgendaController::class);
-
-
-    // =====================================
-    // MANAJEMEN TABUNGAN
-    // =====================================
-
-    // Manajemen Rekening Tabungan
-    Route::get('/savings-account', [SavingsAccountController::class, 'index']);
-    Route::post('/savings-account', [SavingsAccountController::class, 'store']);
-    Route::delete('/savings-account', [SavingsAccountController::class, 'destroy']);
-
-    // Manajemen Gambar QRIS
-    Route::post('/savings-account/qris', [SavingsAccountController::class, 'uploadQris']);
-    Route::delete('/savings-account/qris', [SavingsAccountController::class, 'deleteQris']);
-
-    // Manajemen Transaksi Tabungan
-    Route::apiResource('savings-transactions', SavingsTransactionController::class);
-
-
-    // =====================================
-    // AUTENTIKASI
-    // =====================================
+    // Informasi user yang sedang login
+    Route::get('/user', function (Request $request) {
+        return response()->json($request->user());
+    });
 
     // Logout
     Route::post('/logout', [AuthController::class, 'logout']);
 
-    // Informasi pengguna yang sedang login
-    Route::get('/user', function (Request $request) {
-        return response()->json($request->user());
-    });
+
+    /*
+    |--------------------------------------------------------------------------
+    | MANAJEMEN JADWAL KULIAH
+    |--------------------------------------------------------------------------
+    */
+
+    Route::apiResource(
+        'course-schedules',
+        CourseScheduleController::class
+    );
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | MANAJEMEN TUGAS
+    |--------------------------------------------------------------------------
+    */
+
+    Route::apiResource(
+        'tasks',
+        TaskController::class
+    );
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | MANAJEMEN AGENDA KAMPUS
+    |--------------------------------------------------------------------------
+    */
+
+    Route::apiResource(
+        'campus-agendas',
+        CampusAgendaController::class
+    );
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | MANAJEMEN AGENDA EKSTERNAL
+    |--------------------------------------------------------------------------
+    */
+
+    Route::apiResource(
+        'external-agendas',
+        ExternalAgendaController::class
+    );
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | MANAJEMEN REKENING TABUNGAN
+    |--------------------------------------------------------------------------
+    */
+
+    Route::get(
+        '/savings-account',
+        [SavingsAccountController::class, 'index']
+    );
+
+    Route::post(
+        '/savings-account',
+        [SavingsAccountController::class, 'store']
+    );
+
+    Route::delete(
+        '/savings-account',
+        [SavingsAccountController::class, 'destroy']
+    );
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | MANAJEMEN QRIS
+    |--------------------------------------------------------------------------
+    */
+
+    Route::post(
+        '/savings-account/qris',
+        [SavingsAccountController::class, 'uploadQris']
+    );
+
+    Route::delete(
+        '/savings-account/qris',
+        [SavingsAccountController::class, 'deleteQris']
+    );
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | MANAJEMEN TRANSAKSI TABUNGAN
+    |--------------------------------------------------------------------------
+    */
+
+    Route::apiResource(
+        'savings-transactions',
+        SavingsTransactionController::class
+    );
 
 });

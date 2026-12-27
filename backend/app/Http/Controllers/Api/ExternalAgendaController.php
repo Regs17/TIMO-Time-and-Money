@@ -15,7 +15,8 @@ class ExternalAgendaController extends Controller
     {
         $agendas = $request->user()
             ->externalAgendas()
-            ->latest('date')
+            ->orderBy('date', 'asc')
+            ->orderBy('start_time', 'asc')
             ->paginate(10);
 
         return response()->json([
@@ -34,15 +35,9 @@ class ExternalAgendaController extends Controller
             'description' => 'nullable|string',
             'date' => 'required|date',
             'start_time' => 'required|date_format:H:i',
-            'end_time' => 'required|date_format:H:i',
+            'end_time' => 'required|date_format:H:i|after:start_time',
             'location' => 'required|string|max:255',
         ]);
-
-        if ($validated['end_time'] <= $validated['start_time']) {
-            return response()->json([
-                'message' => 'Waktu selesai harus setelah waktu mulai.'
-            ], 422);
-        }
 
         $agenda = $request->user()
             ->externalAgendas()
@@ -55,11 +50,11 @@ class ExternalAgendaController extends Controller
     }
 
     /**
-     * Menampilkan detail agenda luar.
+     * Menampilkan detail agenda luar milik pengguna.
      */
     public function show(Request $request, ExternalAgenda $externalAgenda)
     {
-        if ($externalAgenda->user_id !== $request->user()->id) {
+        if ((int) $externalAgenda->user_id !== (int) $request->user()->id) {
             return response()->json([
                 'message' => 'Data agenda luar tidak ditemukan.'
             ], 404);
@@ -72,11 +67,11 @@ class ExternalAgendaController extends Controller
     }
 
     /**
-     * Memperbarui agenda luar.
+     * Memperbarui agenda luar milik pengguna.
      */
     public function update(Request $request, ExternalAgenda $externalAgenda)
     {
-        if ($externalAgenda->user_id !== $request->user()->id) {
+        if ((int) $externalAgenda->user_id !== (int) $request->user()->id) {
             return response()->json([
                 'message' => 'Data agenda luar tidak ditemukan.'
             ], 404);
@@ -91,6 +86,8 @@ class ExternalAgendaController extends Controller
             'location' => 'sometimes|required|string|max:255',
         ]);
 
+        // Menggunakan waktu baru jika dikirim,
+        // atau waktu lama jika tidak diubah.
         $newStartTime = $validated['start_time']
             ?? $externalAgenda->start_time;
 
@@ -107,16 +104,16 @@ class ExternalAgendaController extends Controller
 
         return response()->json([
             'message' => 'Agenda luar berhasil diperbarui.',
-            'data' => $externalAgenda
+            'data' => $externalAgenda->fresh()
         ], 200);
     }
 
     /**
-     * Menghapus agenda luar.
+     * Menghapus agenda luar milik pengguna.
      */
     public function destroy(Request $request, ExternalAgenda $externalAgenda)
     {
-        if ($externalAgenda->user_id !== $request->user()->id) {
+        if ((int) $externalAgenda->user_id !== (int) $request->user()->id) {
             return response()->json([
                 'message' => 'Data agenda luar tidak ditemukan.'
             ], 404);

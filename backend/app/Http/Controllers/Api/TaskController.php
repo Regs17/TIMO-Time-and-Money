@@ -37,7 +37,9 @@ class TaskController extends Controller
             'status' => 'required|in:belum_dikerjakan,sedang_dikerjakan,selesai',
         ]);
 
-        $task = $request->user()->tasks()->create($validated);
+        $task = $request->user()
+            ->tasks()
+            ->create($validated);
 
         return response()->json([
             'message' => 'Tugas berhasil ditambahkan.',
@@ -46,11 +48,11 @@ class TaskController extends Controller
     }
 
     /**
-     * Menampilkan detail tugas.
+     * Menampilkan detail tugas milik pengguna.
      */
     public function show(Request $request, Task $task)
     {
-        if ($task->user_id !== $request->user()->id) {
+        if ((int) $task->user_id !== (int) $request->user()->id) {
             return response()->json([
                 'message' => 'Data tugas tidak ditemukan.'
             ], 404);
@@ -63,11 +65,11 @@ class TaskController extends Controller
     }
 
     /**
-     * Memperbarui tugas.
+     * Memperbarui tugas milik pengguna.
      */
     public function update(Request $request, Task $task)
     {
-        if ($task->user_id !== $request->user()->id) {
+        if ((int) $task->user_id !== (int) $request->user()->id) {
             return response()->json([
                 'message' => 'Data tugas tidak ditemukan.'
             ], 404);
@@ -75,9 +77,9 @@ class TaskController extends Controller
 
         $validated = $request->validate([
             'task_name' => 'sometimes|required|string|max:255',
-            'course_name' => 'nullable|string|max:255',
+            'course_name' => 'sometimes|nullable|string|max:255',
             'deadline' => 'sometimes|required|date',
-            'description' => 'nullable|string',
+            'description' => 'sometimes|nullable|string',
             'status' => 'sometimes|required|in:belum_dikerjakan,sedang_dikerjakan,selesai',
         ]);
 
@@ -85,16 +87,16 @@ class TaskController extends Controller
 
         return response()->json([
             'message' => 'Tugas berhasil diperbarui.',
-            'data' => $task
+            'data' => $task->fresh()
         ], 200);
     }
 
     /**
-     * Menghapus tugas.
+     * Menghapus tugas milik pengguna.
      */
     public function destroy(Request $request, Task $task)
     {
-        if ($task->user_id !== $request->user()->id) {
+        if ((int) $task->user_id !== (int) $request->user()->id) {
             return response()->json([
                 'message' => 'Data tugas tidak ditemukan.'
             ], 404);

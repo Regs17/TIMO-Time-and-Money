@@ -15,7 +15,8 @@ class CampusAgendaController extends Controller
     {
         $agendas = $request->user()
             ->campusAgendas()
-            ->latest('date')
+            ->orderBy('date', 'asc')
+            ->orderBy('start_time', 'asc')
             ->paginate(10);
 
         return response()->json([
@@ -50,11 +51,11 @@ class CampusAgendaController extends Controller
     }
 
     /**
-     * Menampilkan detail agenda kampus.
+     * Menampilkan detail agenda kampus milik pengguna.
      */
     public function show(Request $request, CampusAgenda $campusAgenda)
     {
-        if ($campusAgenda->user_id !== $request->user()->id) {
+        if ((int) $campusAgenda->user_id !== (int) $request->user()->id) {
             return response()->json([
                 'message' => 'Data agenda kampus tidak ditemukan.'
             ], 404);
@@ -67,11 +68,11 @@ class CampusAgendaController extends Controller
     }
 
     /**
-     * Memperbarui agenda kampus.
+     * Memperbarui agenda kampus milik pengguna.
      */
     public function update(Request $request, CampusAgenda $campusAgenda)
     {
-        if ($campusAgenda->user_id !== $request->user()->id) {
+        if ((int) $campusAgenda->user_id !== (int) $request->user()->id) {
             return response()->json([
                 'message' => 'Data agenda kampus tidak ditemukan.'
             ], 404);
@@ -79,28 +80,28 @@ class CampusAgendaController extends Controller
 
         $validated = $request->validate([
             'agenda_name' => 'sometimes|required|string|max:255',
-            'description' => 'nullable|string',
+            'description' => 'sometimes|nullable|string',
             'date' => 'sometimes|required|date',
             'start_time' => 'sometimes|required|date_format:H:i',
             'end_time' => 'sometimes|required|date_format:H:i|after:start_time',
             'location' => 'sometimes|required|string|max:255',
-            'organizer' => 'nullable|string|max:255',
+            'organizer' => 'sometimes|nullable|string|max:255',
         ]);
 
         $campusAgenda->update($validated);
 
         return response()->json([
             'message' => 'Agenda kampus berhasil diperbarui.',
-            'data' => $campusAgenda
+            'data' => $campusAgenda->fresh()
         ], 200);
     }
 
     /**
-     * Menghapus agenda kampus.
+     * Menghapus agenda kampus milik pengguna.
      */
     public function destroy(Request $request, CampusAgenda $campusAgenda)
     {
-        if ($campusAgenda->user_id !== $request->user()->id) {
+        if ((int) $campusAgenda->user_id !== (int) $request->user()->id) {
             return response()->json([
                 'message' => 'Data agenda kampus tidak ditemukan.'
             ], 404);
