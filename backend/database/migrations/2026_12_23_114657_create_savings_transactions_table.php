@@ -11,11 +11,15 @@ return new class extends Migration
         Schema::create('savings_transactions', function (Blueprint $table) {
             $table->id();
 
+            // Relasi transaksi dengan pengguna
             $table->foreignId('user_id')
-                ->constrained()
+                ->constrained('users')
                 ->cascadeOnDelete();
 
+            // Jumlah transaksi
             $table->decimal('amount', 15, 2);
+
+            // Tanggal transaksi
             $table->date('transaction_date');
 
             $table->timestamps();

@@ -3,31 +3,38 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Models\CourseSchedule;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class CourseScheduleController extends Controller
 {
     /**
-     * Menampilkan daftar jadwal kuliah milik pengguna.
+     * Menampilkan daftar jadwal kuliah pengguna.
      */
     public function index(Request $request)
     {
+        $request->validate([
+            'search' => 'sometimes|nullable|string|max:255',
+            'day' => 'sometimes|nullable|string|max:20',
+            'type' => 'sometimes|nullable|in:kuliah,praktikum',
+        ]);
+
         $query = $request->user()
             ->courseSchedules()
             ->latest();
 
-        // Pencarian berdasarkan nama mata kuliah.
         if ($request->filled('search')) {
-            $query->where('course_name', 'like', '%' . $request->search . '%');
+            $query->where(
+                'course_name',
+                'like',
+                '%' . $request->search . '%'
+            );
         }
 
-        // Filter berdasarkan hari.
         if ($request->filled('day')) {
             $query->where('day', $request->day);
         }
 
-        // Filter berdasarkan jenis jadwal.
         if ($request->filled('type')) {
             $query->where('type', $request->type);
         }
@@ -36,7 +43,7 @@ class CourseScheduleController extends Controller
 
         return response()->json([
             'message' => 'Daftar jadwal kuliah berhasil ditampilkan.',
-            'data' => $schedules
+            'data' => $schedules,
         ], 200);
     }
 
@@ -61,7 +68,7 @@ class CourseScheduleController extends Controller
 
         return response()->json([
             'message' => 'Jadwal kuliah berhasil ditambahkan.',
-            'data' => $schedule
+            'data' => $schedule,
         ], 201);
     }
 
@@ -76,18 +83,18 @@ class CourseScheduleController extends Controller
 
         if (!$schedule) {
             return response()->json([
-                'message' => 'Jadwal kuliah tidak ditemukan.'
+                'message' => 'Jadwal kuliah tidak ditemukan.',
             ], 404);
         }
 
         return response()->json([
             'message' => 'Detail jadwal kuliah berhasil ditampilkan.',
-            'data' => $schedule
+            'data' => $schedule,
         ], 200);
     }
 
     /**
-     * Mengubah jadwal kuliah.
+     * Memperbarui jadwal kuliah.
      */
     public function update(Request $request, $id)
     {
@@ -97,7 +104,7 @@ class CourseScheduleController extends Controller
 
         if (!$schedule) {
             return response()->json([
-                'message' => 'Jadwal kuliah tidak ditemukan.'
+                'message' => 'Jadwal kuliah tidak ditemukan.',
             ], 404);
         }
 
@@ -106,16 +113,31 @@ class CourseScheduleController extends Controller
             'lecturer' => 'sometimes|required|string|max:255',
             'day' => 'sometimes|required|string|max:20',
             'start_time' => 'sometimes|required|date_format:H:i',
-            'end_time' => 'sometimes|required|date_format:H:i|after:start_time',
+            'end_time' => 'sometimes|required|date_format:H:i',
             'room' => 'sometimes|required|string|max:100',
             'type' => 'sometimes|required|in:kuliah,praktikum',
         ]);
+
+        // Periksa jam mulai dan jam selesai.
+        $startTime = $validated['start_time']
+            ?? substr($schedule->start_time, 0, 5);
+
+        $endTime = $validated['end_time']
+            ?? substr($schedule->end_time, 0, 5);
+
+        if ($endTime <= $startTime) {
+            throw ValidationException::withMessages([
+                'end_time' => [
+                    'Jam selesai harus lebih besar dari jam mulai.',
+                ],
+            ]);
+        }
 
         $schedule->update($validated);
 
         return response()->json([
             'message' => 'Jadwal kuliah berhasil diperbarui.',
-            'data' => $schedule
+            'data' => $schedule->fresh(),
         ], 200);
     }
 
@@ -130,14 +152,14 @@ class CourseScheduleController extends Controller
 
         if (!$schedule) {
             return response()->json([
-                'message' => 'Jadwal kuliah tidak ditemukan.'
+                'message' => 'Jadwal kuliah tidak ditemukan.',
             ], 404);
         }
 
         $schedule->delete();
 
         return response()->json([
-            'message' => 'Jadwal kuliah berhasil dihapus.'
+            'message' => 'Jadwal kuliah berhasil dihapus.',
         ], 200);
     }
 }
