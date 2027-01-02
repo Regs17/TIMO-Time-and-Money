@@ -19,9 +19,13 @@ import {
   LoaderCircle,
   CheckCircle2,
   AlertCircle,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 
 import { apiRequest } from '../../services/api';
+import ProtectedProofImage from '../../components/ProtectedProofImage';
 
 const API_BASE = (
   import.meta.env.VITE_API_BASE_URL || '/api'
@@ -136,10 +140,19 @@ export default function TabunganPlaceholder() {
   const [transactionDate, setTransactionDate] = useState(
     new Date().toISOString().slice(0, 10)
   );
+  const [proofFile, setProofFile] = useState(null);
+  const [proofRemoved, setProofRemoved] = useState(false);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState(null);
+  const [isDraggingProof, setIsDraggingProof] = useState(false);
 
   const [editingTransaction, setEditingTransaction] = useState(null);
+  const [previewTransaction, setPreviewTransaction] = useState(null);
+  const [proofZoom, setProofZoom] = useState(1);
+  const [isPreviewFullscreen, setIsPreviewFullscreen] = useState(false);
 
   const fileInputRef = useRef(null);
+  const proofFileInputRef = useRef(null);
+  const previewContainerRef = useRef(null);
 
   const notify = useCallback((message, type = 'success') => {
     setToast({ message, type });
@@ -174,6 +187,41 @@ export default function TabunganPlaceholder() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!proofFile) {
+      setProofPreviewUrl(null);
+      return undefined;
+    }
+
+    const previewUrl = URL.createObjectURL(proofFile);
+    setProofPreviewUrl(previewUrl);
+
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [proofFile]);
+
+  useEffect(() => {
+    if (!previewTransaction) return undefined;
+
+    function handlePreviewKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeProofPreview();
+      }
+    }
+
+    window.addEventListener('keydown', handlePreviewKeyDown);
+    return () => window.removeEventListener('keydown', handlePreviewKeyDown);
+  }, [previewTransaction]);
+
+  useEffect(() => {
+    function handleFullscreenChange() {
+      setIsPreviewFullscreen(Boolean(document.fullscreenElement));
+    }
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
 
   // Menambahkan rekening tabungan
   async function handleSaveAccount(e) {
@@ -286,6 +334,91 @@ export default function TabunganPlaceholder() {
     }
   }
 
+  function handleProofSelection(file) {
+    if (!file) return;
+
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    const allowedExtensions = ['jpg', 'jpeg', 'png', 'webp'];
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+
+    if (
+      !allowedExtensions.includes(extension) ||
+      (file.type && !allowedTypes.includes(file.type))
+    ) {
+      notify('Format bukti transfer harus JPG, JPEG, PNG, atau WEBP.', 'error');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      notify('Ukuran bukti transfer maksimal 5 MB.', 'error');
+      return;
+    }
+
+    setProofRemoved(false);
+    setProofFile(file);
+  }
+
+  function handleProofDrop(event) {
+    event.preventDefault();
+    setIsDraggingProof(false);
+    handleProofSelection(event.dataTransfer.files?.[0]);
+  }
+
+  function openEditTransaction(transaction) {
+    setEditingTransaction(transaction);
+    setAmount(transaction.amount);
+    setTransactionDate(String(transaction.transaction_date).slice(0, 10));
+    setProofFile(null);
+    setProofRemoved(false);
+    setModal('transaction');
+  }
+
+  function openAddTransaction() {
+    setEditingTransaction(null);
+    setAmount('');
+    setTransactionDate(new Date().toISOString().slice(0, 10));
+    setProofFile(null);
+    setProofRemoved(false);
+    setModal('transaction');
+  }
+
+  function closeTransactionModal() {
+    setModal(null);
+    setProofFile(null);
+    setProofRemoved(false);
+    setEditingTransaction(null);
+  }
+
+  function openProofPreview(transaction) {
+    setProofZoom(1);
+    setPreviewTransaction(transaction);
+  }
+
+  async function closeProofPreview() {
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        notify('Tidak dapat keluar dari mode layar penuh.', 'error');
+      }
+    }
+
+    setPreviewTransaction(null);
+    setProofZoom(1);
+  }
+
+  async function toggleProofFullscreen() {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await previewContainerRef.current?.requestFullscreen();
+      }
+    } catch {
+      notify('Mode layar penuh tidak tersedia di browser ini.', 'error');
+    }
+  }
+
   // Menyimpan transaksi
   async function handleSaveTransaction(e) {
     e.preventDefault();
@@ -303,16 +436,39 @@ export default function TabunganPlaceholder() {
     setSaving(true);
 
     try {
-      const body = {
+      const needsMultipart = Boolean(proofFile || (editingTransaction && proofRemoved));
+      let body = {
         amount: Number(amount),
         transaction_date: transactionDate,
       };
+      let method = editingTransaction ? 'PUT' : 'POST';
+
+      if (needsMultipart) {
+        const formData = new FormData();
+        formData.append('amount', String(Number(amount)));
+        formData.append('transaction_date', transactionDate);
+
+        if (proofFile) {
+          formData.append('bukti_transfer', proofFile);
+        }
+
+        if (editingTransaction && proofRemoved && !proofFile) {
+          formData.append('hapus_bukti_transfer', '1');
+        }
+
+        if (editingTransaction) {
+          formData.append('_method', 'PUT');
+          method = 'POST';
+        }
+
+        body = formData;
+      }
 
       if (editingTransaction) {
         await apiRequest(
           `/savings-transactions/${editingTransaction.id}`,
           {
-            method: 'PUT',
+            method,
             body,
           }
         );
@@ -329,6 +485,8 @@ export default function TabunganPlaceholder() {
 
       setAmount('');
       setTransactionDate(new Date().toISOString().slice(0, 10));
+      setProofFile(null);
+      setProofRemoved(false);
       setEditingTransaction(null);
       setModal(null);
 
@@ -338,18 +496,6 @@ export default function TabunganPlaceholder() {
     } finally {
       setSaving(false);
     }
-  }
-
-  // Membuka form edit
-  function openEditTransaction(transaction) {
-    setEditingTransaction(transaction);
-    setAmount(transaction.amount);
-
-    setTransactionDate(
-      String(transaction.transaction_date).slice(0, 10)
-    );
-
-    setModal('transaction');
   }
 
   // Menghapus transaksi
@@ -366,13 +512,6 @@ export default function TabunganPlaceholder() {
     } catch (error) {
       notify(error.message, 'error');
     }
-  }
-
-  function openAddTransaction() {
-    setEditingTransaction(null);
-    setAmount('');
-    setTransactionDate(new Date().toISOString().slice(0, 10));
-    setModal('transaction');
   }
 
   const qrisUrl = getQrisUrl(account);
@@ -709,12 +848,13 @@ export default function TabunganPlaceholder() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[650px] text-left">
+                <table className="w-full min-w-[760px] text-left">
                   <thead className="bg-emerald-50/70 text-xs uppercase tracking-wider text-slate-500">
                     <tr>
                       <th className="px-6 py-4 font-semibold">Tanggal</th>
                       <th className="px-6 py-4 font-semibold">Keterangan</th>
                       <th className="px-6 py-4 font-semibold">Nominal</th>
+                      <th className="px-6 py-4 font-semibold">Bukti Transfer</th>
                       <th className="px-6 py-4 text-right font-semibold">
                         Aksi
                       </th>
@@ -746,6 +886,26 @@ export default function TabunganPlaceholder() {
 
                         <td className="whitespace-nowrap px-6 py-4 text-sm font-bold text-emerald-600">
                           +{formatRupiah(transaction.amount)}
+                        </td>
+
+                        <td className="px-6 py-4">
+                          {transaction.bukti_transfer ? (
+                            <button
+                              type="button"
+                              onClick={() => openProofPreview(transaction)}
+                              title="Lihat bukti transfer"
+                              aria-label={`Lihat bukti transfer transaksi ${transaction.id}`}
+                              className="rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            >
+                              <ProtectedProofImage
+                                transactionId={transaction.id}
+                                alt={`Bukti transfer transaksi ${transaction.id}`}
+                                className="h-14 w-14 rounded-lg border border-emerald-100 object-cover shadow-sm"
+                              />
+                            </button>
+                          ) : (
+                            <span className="text-sm text-slate-400">-</span>
+                          )}
                         </td>
 
                         <td className="px-6 py-4">
@@ -845,7 +1005,7 @@ export default function TabunganPlaceholder() {
               ? 'Edit Transaksi Tabungan'
               : 'Tambah Transaksi Tabungan'
           }
-          onClose={() => setModal(null)}
+          onClose={closeTransactionModal}
         >
           <form onSubmit={handleSaveTransaction} className="space-y-4">
             <div>
@@ -870,6 +1030,143 @@ export default function TabunganPlaceholder() {
             </div>
 
             <div>
+              <div className="mb-2 flex items-center justify-between">
+                <label className="block text-sm font-semibold text-slate-700">
+                  Bukti Transfer <span className="font-normal text-slate-400">(opsional)</span>
+                </label>
+                {proofRemoved && !proofFile && (
+                  <button
+                    type="button"
+                    onClick={() => setProofRemoved(false)}
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                  >
+                    Urungkan hapus
+                  </button>
+                )}
+              </div>
+
+              <input
+                ref={proofFileInputRef}
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                onChange={(event) => {
+                  handleProofSelection(event.target.files?.[0]);
+                  event.target.value = '';
+                }}
+                className="hidden"
+              />
+
+              {proofFile ? (
+                <div className="flex items-center gap-4 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                  {proofPreviewUrl ? (
+                    <img
+                      src={proofPreviewUrl}
+                      alt="Preview bukti transfer yang dipilih"
+                      className="h-20 w-20 rounded-lg border border-emerald-100 bg-white object-cover shadow-sm"
+                    />
+                  ) : (
+                    <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-white text-emerald-600">
+                      <LoaderCircle className="h-5 w-5 animate-spin" />
+                    </div>
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-slate-800">
+                      {proofFile.name}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {(proofFile.size / (1024 * 1024)).toFixed(2)} MB
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => proofFileInputRef.current?.click()}
+                        className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
+                      >
+                        Ganti
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProofFile(null)}
+                        className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : editingTransaction?.bukti_transfer && !proofRemoved ? (
+                <div
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setIsDraggingProof(true);
+                  }}
+                  onDragLeave={() => setIsDraggingProof(false)}
+                  onDrop={handleProofDrop}
+                  className={`flex items-center gap-4 rounded-xl border p-3 transition ${
+                    isDraggingProof
+                      ? 'border-emerald-500 bg-emerald-50'
+                      : 'border-emerald-100 bg-emerald-50/40'
+                  }`}
+                >
+                  <ProtectedProofImage
+                    transactionId={editingTransaction.id}
+                    alt="Bukti transfer yang tersimpan"
+                    className="h-20 w-20 rounded-lg border border-emerald-100 bg-white object-cover shadow-sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-slate-800">
+                      Bukti transfer tersimpan
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Lepaskan gambar di sini untuk mengganti bukti.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => proofFileInputRef.current?.click()}
+                        className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
+                      >
+                        Ganti
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProofRemoved(true)}
+                        className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => proofFileInputRef.current?.click()}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setIsDraggingProof(true);
+                  }}
+                  onDragLeave={() => setIsDraggingProof(false)}
+                  onDrop={handleProofDrop}
+                  className={`flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-6 text-center transition ${
+                    isDraggingProof
+                      ? 'border-emerald-500 bg-emerald-50'
+                      : 'border-emerald-200 bg-emerald-50/40 hover:border-emerald-400 hover:bg-emerald-50'
+                  }`}
+                >
+                  <Upload className="h-7 w-7 text-emerald-600" />
+                  <span className="mt-2 text-sm font-semibold text-slate-700">
+                    Tarik gambar ke sini atau pilih file
+                  </span>
+                  <span className="mt-1 text-xs text-slate-500">
+                    JPG, JPEG, PNG, atau WEBP • Maksimal 5 MB
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div>
               <label className="mb-2 block text-sm font-semibold text-slate-700">
                 Tanggal Transaksi
               </label>
@@ -886,7 +1183,7 @@ export default function TabunganPlaceholder() {
             <div className="flex justify-end gap-2 pt-3">
               <button
                 type="button"
-                onClick={() => setModal(null)}
+                onClick={closeTransactionModal}
                 className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
               >
                 Batal
@@ -931,6 +1228,91 @@ export default function TabunganPlaceholder() {
             Tutup
           </button>
         </Modal>
+      )}
+
+      {previewTransaction && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-3 sm:p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeProofPreview();
+          }}
+        >
+          <div
+            ref={previewContainerRef}
+            className={`flex w-full flex-col bg-slate-950 p-4 text-white shadow-2xl ${
+              isPreviewFullscreen
+                ? 'h-screen w-screen max-w-none rounded-none'
+                : 'max-h-[92vh] max-w-5xl rounded-2xl'
+            }`}
+          >
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-semibold">
+                Bukti Transfer #{previewTransaction.id}
+              </h2>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProofZoom((zoom) =>
+                      Math.max(1, Number((zoom - 0.25).toFixed(2)))
+                    )
+                  }
+                  disabled={proofZoom <= 1}
+                  aria-label="Perkecil gambar"
+                  className="rounded-lg p-2 transition hover:bg-white/10 disabled:opacity-40"
+                >
+                  <ZoomOut className="h-5 w-5" />
+                </button>
+                <span className="min-w-12 text-center text-sm text-slate-300">
+                  {Math.round(proofZoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProofZoom((zoom) =>
+                      Math.min(3, Number((zoom + 0.25).toFixed(2)))
+                    )
+                  }
+                  disabled={proofZoom >= 3}
+                  aria-label="Perbesar gambar"
+                  className="rounded-lg p-2 transition hover:bg-white/10 disabled:opacity-40"
+                >
+                  <ZoomIn className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleProofFullscreen}
+                  aria-label={
+                    isPreviewFullscreen
+                      ? 'Keluar dari layar penuh'
+                      : 'Tampilkan layar penuh'
+                  }
+                  className="rounded-lg p-2 transition hover:bg-white/10"
+                >
+                  <Maximize2 className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={closeProofPreview}
+                  aria-label="Tutup preview bukti transfer"
+                  className="rounded-lg p-2 transition hover:bg-white/10"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto rounded-xl bg-black/30 p-2">
+              <ProtectedProofImage
+                transactionId={previewTransaction.id}
+                alt={`Preview bukti transfer transaksi ${previewTransaction.id}`}
+                className="max-h-[calc(100vh-7rem)] max-w-full object-contain transition-transform duration-150"
+                style={{ transform: `scale(${proofZoom})` }}
+              />
+            </div>
+          </div>
+        </div>
       )}
 
       {/* FOOTER */}

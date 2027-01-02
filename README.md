@@ -79,6 +79,18 @@ Fitur manajemen jadwal dibagi menjadi empat kategori:
 | GET | `/savings-transactions/{id}` | Menampilkan detail transaksi |
 | PUT/PATCH | `/savings-transactions/{id}` | Mengubah transaksi |
 | DELETE | `/savings-transactions/{id}` | Menghapus transaksi |
+| GET | `/savings-transactions/{id}/bukti-transfer` | Menampilkan bukti transfer milik pengguna yang sedang login |
+
+Pembuatan dan pengubahan transaksi dapat mengirim `multipart/form-data` dengan field `amount`, `transaction_date`, dan `bukti_transfer` (opsional). Bukti harus berupa JPG, JPEG, PNG, atau WEBP dengan ukuran maksimal 5 MB. Untuk menghapus bukti yang sudah tersimpan, kirim `hapus_bukti_transfer=1`; permintaan multipart untuk mengubah transaksi menggunakan method spoofing `_method=PUT`.
+
+File disimpan pada disk `public` di `storage/app/public/bukti-transfer/`, sedangkan database hanya menyimpan path file. Endpoint bukti transfer memerlukan Bearer Token dan hanya pemilik transaksi yang dapat melihat gambarnya.
+
+Setelah mengambil perubahan ini, jalankan migration backend:
+
+```bash
+cd backend
+php artisan migrate
+```
 
 ## Autentikasi API
 

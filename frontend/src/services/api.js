@@ -60,7 +60,14 @@ function buildUrl(path, params) {
  * Wrapper fetch standar untuk komunikasi REST API Laravel TIMO.
  */
 export async function apiRequest(path, options = {}) {
-  const { method = 'GET', body, params, headers = {}, skipAuth = false } = options;
+  const {
+    method = 'GET',
+    body,
+    params,
+    headers = {},
+    skipAuth = false,
+    responseType = 'json',
+  } = options;
 
   const token = getStoredToken();
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
@@ -89,6 +96,10 @@ export async function apiRequest(path, options = {}) {
       'Tidak dapat terhubung ke server API. Pastikan backend Laravel berjalan.',
       { status: 0 }
     );
+  }
+
+  if (response.ok && responseType === 'blob') {
+    return response.blob();
   }
 
   let data = null;

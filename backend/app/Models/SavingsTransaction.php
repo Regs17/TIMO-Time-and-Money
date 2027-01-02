@@ -10,7 +10,8 @@ class SavingsTransaction extends Model
     protected $fillable = [
         'user_id',
         'amount',
-        'transaction_date'
+        'transaction_date',
+        'bukti_transfer',
     ];
 
     protected function casts(): array

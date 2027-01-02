@@ -1,15 +1,14 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use Illuminate\Http\Request;
-
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\CourseScheduleController;
-use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\CampusAgendaController;
+use App\Http\Controllers\Api\CourseScheduleController;
 use App\Http\Controllers\Api\ExternalAgendaController;
 use App\Http\Controllers\Api\SavingsAccountController;
 use App\Http\Controllers\Api\SavingsTransactionController;
+use App\Http\Controllers\Api\TaskController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
@@ -22,7 +21,6 @@ Route::post('/register', [AuthController::class, 'register']);
 
 // Login
 Route::post('/login', [AuthController::class, 'login']);
-
 
 /*
 |--------------------------------------------------------------------------
@@ -40,7 +38,6 @@ Route::middleware('auth:sanctum')->group(function () {
     // Logout
     Route::post('/logout', [AuthController::class, 'logout']);
 
-
     /*
     |--------------------------------------------------------------------------
     | MANAJEMEN JADWAL KULIAH
@@ -51,7 +48,6 @@ Route::middleware('auth:sanctum')->group(function () {
         'course-schedules',
         CourseScheduleController::class
     );
-
 
     /*
     |--------------------------------------------------------------------------
@@ -64,7 +60,6 @@ Route::middleware('auth:sanctum')->group(function () {
         TaskController::class
     );
 
-
     /*
     |--------------------------------------------------------------------------
     | MANAJEMEN AGENDA KAMPUS
@@ -76,7 +71,6 @@ Route::middleware('auth:sanctum')->group(function () {
         CampusAgendaController::class
     );
 
-
     /*
     |--------------------------------------------------------------------------
     | MANAJEMEN AGENDA EKSTERNAL
@@ -87,7 +81,6 @@ Route::middleware('auth:sanctum')->group(function () {
         'external-agendas',
         ExternalAgendaController::class
     );
-
 
     /*
     |--------------------------------------------------------------------------
@@ -110,7 +103,6 @@ Route::middleware('auth:sanctum')->group(function () {
         [SavingsAccountController::class, 'destroy']
     );
 
-
     /*
     |--------------------------------------------------------------------------
     | MANAJEMEN QRIS
@@ -127,7 +119,6 @@ Route::middleware('auth:sanctum')->group(function () {
         [SavingsAccountController::class, 'deleteQris']
     );
 
-
     /*
     |--------------------------------------------------------------------------
     | MANAJEMEN TRANSAKSI TABUNGAN
@@ -137,6 +128,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource(
         'savings-transactions',
         SavingsTransactionController::class
+    );
+
+    Route::get(
+        '/savings-transactions/{id}/bukti-transfer',
+        [SavingsTransactionController::class, 'proof']
     );
 
 });
